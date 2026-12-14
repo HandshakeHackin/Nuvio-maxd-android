@@ -1,0 +1,32 @@
+{
+  "openssl": {
+    "version": "4.1.0",
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.0/openssl-4.1.0.tar.gz",
+    "sha256": "50c17baf54cb008f6ce42d50deb4b28050a1aad711636cabd4b241c7e90cc2fd"
+  },
+  "curl": {
+    "version": "8.23.0",
+    "url": "https://curl.se/download/curl-8.23.0.tar.xz",
+    "sha256": "8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5"
+  },
+  "expat": {
+    "version": "2.11.0",
+    "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+    "sha256": "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa"
+  },
+  "quickjs": {
+    "version": "2026-06-04",
+    "url": "https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz",
+    "sha256": "b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a"
+  },
+  "dht": {
+    "version": "0.28",
+    "url": "https://github.com/jech/dht/archive/refs/tags/dht-0.28.tar.gz",
+    "sha256": "2f91db29636ca84503b4bb59d7a4a6a681c3a547e12ef775f83e99b69be92f2d"
+  },
+  "miniupnpc": {
+    "version": "2.3.5",
+    "url": "https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_5.tar.gz",
+    "sha256": "62858cfe25077481f53c54de51006f0e4eeb4528ddc81396d5fd37d5b664c9e2"
+  }
+}

@@ -1,0 +1,11 @@
+Android TV 0.3.0 development — PS5 source 1.0.1.4 experimental
+
+Optional free live TV with country selection and consent; combined channels and guide; channel refresh, rename/hide, remembered groups and backup selection; Stalker/Ministra portals and private M3U import.
+
+Cloud library membership and reviewed season/show watched actions; cast/crew and credits; 32-country age-rating display; TVDB alternate episode ordering using your API key.
+
+Encrypted profile configuration export/restore and optional manual Google Drive synchronization with conflict review. Twelve-character passphrases are required. Sessions and watch history are excluded.
+
+Sports Hub, menu languages, keyboard hints, search suggestions, start page and Thai addon subtitles. New Android-only messages may use English fallback.
+
+Android updates stay independent of PS5. This development APK requires Android 8.0 or newer; physical TV and live account/provider acceptance remain necessary.
