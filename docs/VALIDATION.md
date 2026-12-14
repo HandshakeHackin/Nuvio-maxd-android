@@ -11,6 +11,7 @@ Recorded 2026-12-14. Upstream baseline: PS5 `v1.0.1.4-native-experimental`, comm
 | Android JVM suite | All 30 tests pass, including 11 update/integrity cases and Thai/Unicode subtitle decoding |
 | Build and lint | `testDebugUnitTest lintDebug assembleDebug` passes for ARM64, ARMv7 and x86-64; lint has zero errors |
 | APK packaging | Version 0.3.0-dev (3), minimum API 26, valid APK v2 signature, three native core ABIs, 16 KiB core load alignment and all 20 hash-matched standalone provider assets |
+| Emulator smoke | Android API 26 at 1280×720: fresh install, JNI/resource initialization, version dialog, Guest home, D-pad focus/scroll and Live TV screen with free TV/import/portal controls observed |
 | Source provenance | 277 imported files recorded; seven explicit Android adaptations; APK runtime/config/provider assets checked against the imported source |
 
 The provider runtime fixture initially exceeded its wall-clock budget during concurrent native builds. It passed with reserved CPU and subsequently passed in the final shared-suite run. No production timeout was relaxed.
