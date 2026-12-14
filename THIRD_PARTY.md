@@ -13,12 +13,12 @@ The APK bundles GPL-3.0, Apache-2.0, LGPL-2.1 and native/provider dependency not
 | OkHttp 4.12.0 and transitive Okio | Apache-2.0 | https://github.com/square/okhttp |
 | ZXing Core 3.5.3 | Apache-2.0 | https://github.com/zxing/zxing |
 | VideoLAN libVLC Android 3.6.5 | LGPL-2.1-or-later and bundled component notices; Max'd is GPL-3.0 | https://code.videolan.org/videolan/libvlcjni |
-| OpenSSL 3.5.9 | Apache-2.0 | [Exact source/checksum](native-dependencies.json) |
+| OpenSSL 4.1.0 | Apache-2.0 | [Exact source/checksum](native-dependencies.json) |
 | curl 8.23.0 | curl license | [Exact source/checksum](native-dependencies.json) |
-| Expat 2.10.0 | MIT | [Exact source/checksum](native-dependencies.json) |
+| Expat 2.11.0 | MIT | [Exact source/checksum](native-dependencies.json) |
 | QuickJS 2026-06-04 | MIT | [Exact source/checksum](native-dependencies.json) |
-| jech/dht pinned commit | MIT | [Exact source/checksum](native-dependencies.json) |
-| miniupnpc 2.2.8 | BSD-3-Clause | [Exact source/checksum](native-dependencies.json) |
+| jech/dht 0.28 | MIT | [Exact source/checksum](native-dependencies.json) |
+| miniupnpc 2.3.5 | BSD-3-Clause | [Exact source/checksum](native-dependencies.json) |
 | nlohmann/json bundled header | MIT | Copyright Niels Lohmann; notice in [json.hpp](shared/native-app/third_party/json.hpp) |
 | Provider runtime/polyfills | Respective upstream licenses | [Source/build recipes and complete licenses](shared/native-app/third_party/provider-runtime/) |
 | Android zlib and C++ runtime | zlib / Apache-2.0 with LLVM exceptions | Android NDK 27.2.12479018 |
@@ -28,3 +28,7 @@ Media3 / AndroidX: Copyright The Android Open Source Project. Kotlin: Copyright 
 The Android playback adapters do not bundle the PS5 decoder/EVO, console UI, console lighting or FFPFSC installer. VLC is consumed as the unmodified `org.videolan.android:libvlc-all:3.6.5` Maven artifact; its upstream build/source and component licensing remain applicable. Native dependencies are rebuilt from the checksum-pinned archives rather than copied PS5 binaries.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Provider metadata integrations require their own supported configuration. Optional IntroDB, ARM, AniSkip, Anime-Skip, Plex, Trakt, SIMKL, MDBList, TorBox and Premiumize integrations retain their service requirements. The APK's bundled account configuration and Trakt client identifier are public application identifiers, not private account tokens.
+
+Sports metadata integration and catalogue retain the Nuvio-ReSeq attribution and license in [app/sports](shared/native-app/app/sports/). Menu translations come from the same Max’d source baseline; Android navigation additions are recorded in the APK locale assets.
+
+The 20 standalone provider scripts and their complete preferred source are included under `shared/native-app/third_party/cloudstream-ports`, with the declared build-lock patch and upstream provenance. Their APK copies are checked against the compiled registry digests by `tools/verify_upstream.py`.

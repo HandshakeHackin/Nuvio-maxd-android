@@ -42,9 +42,11 @@ def main():
                 success('init',{'dataDir':str(environment.path/'data'),'assetsDir':str(assets),'caBundle':str(environment.ca)})
                 success('settings.save',{'settings':{'gain':75}})
                 success('library.save',{'item':{'_id':'guest-only','name':'Guest title','removed':False}})
+                guest_backup=success('backup.export',{'passphrase':'guest-backup-secret'})['data']
                 pairing=success('account.pair');environment.state['approved']=True
                 response=request('account.poll',{'code':pairing['code']});assert response['ok']and response['context']['saved']
                 account_key=response['context']['profileKey']
+                assert request('backup.import',{'profileKey':account_key,'passphrase':'guest-backup-secret','data':guest_backup})['ok']is False
                 success('settings.save',{'profileKey':account_key,'settings':{'gain':150}})
                 success('library.save',{'profileKey':account_key,'item':{'_id':'account-only','name':'Account title','removed':False}})
                 environment.state.update(expire_now=True,revoked=True)
@@ -60,6 +62,7 @@ def main():
                 pairing=success('account.pair')
                 response=request('account.poll',{'code':pairing['code']});assert response['ok']and response['context']['pending']
                 pending_key=response['context']['profileKey'];pending_path=response['context']['profilePath']
+                assert request('backup.export',{'profileKey':pending_key,'passphrase':'pending-backup-secret'})['ok']is False
                 assert '/pending/' in pending_path and pending_path!=str(environment.path/'data/guest')
                 success('settings.save',{'profileKey':pending_key,'settings':{'gain':225}})
                 environment.state['user_offline']=False

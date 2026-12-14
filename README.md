@@ -4,7 +4,9 @@ An Android TV / Google TV port of [Nuvio Max'd](https://github.com/HandshakeHack
 
 ## Android TV service port
 
-Version 0.2.0 brings the portable PS5 1.0.0.11 C++ services to Android through the NDK/JNI. It adds Nuvio phone pairing and profiles, addon catalogs and JavaScript providers, library/watch progress, Trakt/SIMKL/MDBList, TorBox/Premiumize, Live TV and guides, IPTV movies/series, Plex/Jellyfin/Emby, trailers, skip timings, next-episode autoplay and optional torrents/Web Drop. Android TV controls and playback use native Android views, Media3 and VLC. Android 8.0 / API 26 or newer is required; ARM64, ARMv7 and x86-64 APK libraries are included.
+Version 0.3.0 brings the portable PS5 1.0.1.4 experimental C++ services to Android through the NDK/JNI. It adds Nuvio phone pairing and profiles, addon catalogs and JavaScript providers, library/watch progress, Trakt/SIMKL/MDBList, TorBox/Premiumize, Live TV and guides, IPTV movies/series, Plex/Jellyfin/Emby, trailers, skip timings, next-episode autoplay and optional torrents/Web Drop. Android TV controls and playback use native Android views, Media3 and VLC. Android 8.0 / API 26 or newer is required; ARM64, ARMv7 and x86-64 APK libraries are included.
+
+The current baseline is [`v1.0.1.4-native-experimental`](https://github.com/HandshakeHackin/Nuvio-maxd-releases/releases/tag/v1.0.1.4-native-experimental), source `72dd90e1cb67a442c0d5d41a32ae80a923e1f425`. This update adds optional country-selected free TV, a combined channel list and guide, channel refresh/customization/backups, Stalker/Ministra portals, cloud library membership, bulk watched actions, people/credits, TVDB ordering, encrypted configuration backups, manual Google Drive conflict review, Sports Hub, menu languages and Thai addon subtitles. Android keeps its own version code (3), package, release tags and update feed.
 
 **This is a development port, not a claim of verified parity on every TV.** Shared-service regression fixtures, Android bridge integration, unit tests, lint and APK builds cover the implementation. Account/provider availability and physical TV playback still require acceptance testing. See the [feature comparison](docs/FEATURE_PARITY.md) and [validation guide](docs/TESTING.md). Phone/tablet layouts are outside this first stage.
 
@@ -15,6 +17,7 @@ Development APKs are available as artifacts of successful [Android TV checks](ht
 On Linux x86-64, install JDK 17, Python 3.12+, Perl, Make and the Android SDK with `platforms;android-35`, `build-tools;35.0.0`, `ndk;27.2.12479018` and `cmake;3.22.1`. Set `ANDROID_HOME` to the SDK directory. The dependency helper downloads checksum-pinned sources and cross-compiles static OpenSSL/curl for each ABI. The first build takes longer; `.native-deps` is a local cache.
 
 ```sh
+python3 tools/verify_upstream.py
 python3 tools/native_dependencies.py
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```

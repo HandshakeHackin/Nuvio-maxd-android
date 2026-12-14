@@ -6,9 +6,10 @@ import org.json.JSONObject
 class AddonsActivity:TvActivity(){
     override fun render(){if(payload.has("addon"))providers(payload.getJSONObject("addon"))else addons()}
     private fun addons(){
-        screen("Addons & JavaScript providers")
-        button("Add addon / provider manifest URL"){form("Add a raw manifest.json URL",listOf("Manifest URL" to false)){values->work("addons.add",JSONObject().put("url",values[0])){payload.put("sync",false);render()}}}
-        button("Reload from Nuvio"){payload.put("sync",true);render()}
+        screen(MenuText.get(this,"Addons & JavaScript providers"))
+        button(MenuText.get(this,"Add addon / provider manifest URL")){form("Add a raw manifest.json URL",listOf("Manifest URL" to false)){values->work("addons.add",JSONObject().put("url",values[0])){payload.put("sync",false);render()}}}
+        button("Add standalone German providers"){work("addons.add",JSONObject().put("url","https://raw.githubusercontent.com/Bnyro/GermanProviders/master/repo.json")){payload.put("sync",false);render()}}
+        button(MenuText.get(this,"Reload from Nuvio")){payload.put("sync",true);render()}
         work("addons",JSONObject().put("sync",payload.optBoolean("sync",true)&&CoreBridge.signedIn)){value->
             arr(value).objects().forEach{addon->button("${if(addon.optBoolean("enabled",true))"✓" else "○"} ${addon.optString("name")}"){
                 val options=mutableListOf("Enable / disable on this TV","Remove repository")

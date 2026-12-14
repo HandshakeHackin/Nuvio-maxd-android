@@ -140,7 +140,7 @@ class PlayerActivity:Activity(){
         root.addView(prompts,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply{bottomMargin=dp(120)})
         setContentView(root);playControl.requestFocus();lastInteraction=SystemClock.elapsedRealtime()
     }
-    override fun onStart(){super.onStart();active=true;if(initialized){CoreBridge.workers.submit{runCatching{CoreBridge.request("app.foreground")}.onSuccess{main.post{if(active&&!isDestroyed){settings=JSONObject(CoreBridge.settings.toString());startEngine()}}}}}}
+    override fun onStart(){super.onStart();CoreBridge.workers.submit{runCatching{CoreBridge.request("playback.active",JSONObject().put("active",true))}};active=true;if(initialized){CoreBridge.workers.submit{runCatching{CoreBridge.request("app.foreground")}.onSuccess{main.post{if(active&&!isDestroyed){settings=JSONObject(CoreBridge.settings.toString());startEngine()}}}}}}
     private fun startEngine(){
         if(exo!=null||vlc!=null)return
         if(item.optString("profileKey")!=CoreBridge.profileKey){showError("The active profile changed. Reopen this title from its profile.");return}
@@ -359,8 +359,8 @@ class PlayerActivity:Activity(){
         if(item.optString("type") !in listOf("movie","series")){message("Addon subtitles are available for catalog movies and episodes.");return}
         information.text="Loading subtitle addons…"
         CoreBridge.workers.submit{try{val tracks=CoreBridge.arrayResult("subtitles",JSONObject(item.toString())).objects();main.post{if(active)choose("Addon subtitles",tracks.map{"${it.optString("lang")} · ${it.optString("name")} · ${it.optString("addon")}"}){index->
-            externalSubtitle=tracks[index];subtitlesOff=false;subtitleManual=true;manualSubtitleTrack=null
-            if(vlc!=null)vlc?.addSlave(IMedia.Slave.Type.Subtitle,Uri.parse(tracks[index].optString("url")),true)else restartEngine()
+            CoreBridge.workers.submit{runCatching{SubtitleFiles.prepare(this,tracks[index])}.onSuccess{track->main.post{if(active&&item.optString("profileKey")==CoreBridge.profileKey){externalSubtitle=track;subtitlesOff=false;subtitleManual=true;manualSubtitleTrack=null;if(vlc!=null)vlc?.addSlave(IMedia.Slave.Type.Subtitle,Uri.parse(track.optString("url")),true)else restartEngine()}}}.onFailure{main.post{if(active)message(it.message?:"Subtitle download failed.")}}}
+
         }}}catch(_:Exception){main.post{if(active)message("Subtitle addons are unavailable.")}}}
     }
     private fun automaticSubtitles(){
@@ -368,8 +368,8 @@ class PlayerActivity:Activity(){
         automaticSubtitleAttempted=true
         val preferred=settings.optString("subtitleLanguage","eng")
         fun language(value:String)=when(value.lowercase().substringBefore('-')){"en","eng"->"eng";"es","spa"->"spa";"fr","fra","fre"->"fra";"de","deu","ger"->"deu";"ja","jpn"->"jpn";else->value.lowercase()}
-        CoreBridge.workers.submit{runCatching{CoreBridge.arrayResult("subtitles",JSONObject(item.toString())).objects().firstOrNull{language(it.optString("lang"))==language(preferred)}}.onSuccess{track->
-            if(track!=null)main.post{if(active&&!subtitleManual&&externalSubtitle==null){externalSubtitle=track;if(vlc!=null)vlc?.addSlave(IMedia.Slave.Type.Subtitle,Uri.parse(track.optString("url")),true)else restartEngine()}}
+        CoreBridge.workers.submit{runCatching{CoreBridge.arrayResult("subtitles",JSONObject(item.toString())).objects().firstOrNull{language(it.optString("lang"))==language(preferred)}?.let{SubtitleFiles.prepare(this,it)}}.onSuccess{track->
+            if(track!=null)main.post{if(active&&item.optString("profileKey")==CoreBridge.profileKey&&!subtitleManual&&externalSubtitle==null){externalSubtitle=track;if(vlc!=null)vlc?.addSlave(IMedia.Slave.Type.Subtitle,Uri.parse(track.optString("url")),true)else restartEngine()}}
         }}
     }
     private fun chapters(){
@@ -438,7 +438,7 @@ class PlayerActivity:Activity(){
         CoreBridge.nativeCancelTorrentReads();exoView?.player=null;exo?.release();exo=null;exoView=null
         vlc?.setEventListener(null);vlc?.detachViews();vlc?.release();vlc=null;libVlc?.release();libVlc=null;vlcLayout=null;video.removeAllViews()
     }
-    override fun onStop(){
+    override fun onStop(){CoreBridge.workers.submit{runCatching{CoreBridge.request("playback.active",JSONObject().put("active",false))}};
         if(!::video.isInitialized){super.onStop();return}
         val position=position();val duration=duration();playWhenReady=exo?.playWhenReady?:vlc?.isPlaying?:playWhenReady;positionMs=position
         active=false;main.removeCallbacks(tick);if(!transitioning)saveProgress(position,duration,ended);serverReport("stop");releaseEngine()

@@ -1,3 +1,26 @@
+# Android TV 0.3.0 development validation
+
+Recorded 2026-12-14. Upstream baseline: PS5 `v1.0.1.4-native-experimental`, commit `72dd90e1cb67a442c0d5d41a32ae80a923e1f425`. Android version code 3 uses an independent package, release history and update feed.
+
+| Check | Observed result |
+| --- | --- |
+| Shared service suites | All 19 pass, including 91 account tests, portable crypto/Drive/portal/TVDB cases, combined TV, public TV catalogue, people, certifications and standalone provider provenance/protocol |
+| Android dispatcher | 54 media/catalog/library/live/IPTV/server/torrent checks pass; includes verified owned web-seed bytes |
+| New Android features | 44 checks pass: consent, combined origins, favorites, channel edits/groups, refresh deferral, bulk history, membership, encrypted private playlist backup and restore preserving newer progress |
+| Account boundary | 21 checks pass: revoked identity, Guest/pending/verified storage isolation, foreign backup rejection and stale-context rejection |
+| Android JVM suite | All 30 tests pass, including 11 update/integrity cases and Thai/Unicode subtitle decoding |
+| Build and lint | `testDebugUnitTest lintDebug assembleDebug` passes for ARM64, ARMv7 and x86-64; lint has zero errors |
+| APK packaging | Version 0.3.0-dev (3), minimum API 26, valid APK v2 signature, three native core ABIs, 16 KiB core load alignment and all 20 hash-matched standalone provider assets |
+| Source provenance | 277 imported files recorded; seven explicit Android adaptations; APK runtime/config/provider assets checked against the imported source |
+
+The provider runtime fixture initially exceeded its wall-clock budget during concurrent native builds. It passed with reserved CPU and subsequently passed in the final shared-suite run. No production timeout was relaxed.
+
+Physical TV HDR/audio/remote behavior, real accounts/providers and a user-owned Google OAuth registration require acceptance testing. New Android-specific messages may use English fallback. Production signing is not configured; the development certificate is not a stable update key. Android may require removing an older development build when certificates differ.
+
+---
+
+## Historical 0.2.0 evidence
+
 # Android TV 0.2.0 development validation
 
 Recorded 2026-11-15. PS5 service-source baseline: `441054bbbeff490df1c0e03ac18ed295f72aff65` (1.0.0.11). Android integration source is on `android-tv/bootstrap`; see [PR #1 and its checks](https://github.com/HandshakeHackin/Nuvio-maxd-android/pull/1).

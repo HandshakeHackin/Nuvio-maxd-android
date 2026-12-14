@@ -1,5 +1,7 @@
 package io.github.handshakehackin.nuviomaxd.androidtv
 
+import io.github.handshakehackin.nuviomaxd.androidtv.core.MenuText
+
 import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -21,6 +23,7 @@ class MaxdApplication:Application(),DefaultLifecycleObserver{
         task=refresh.scheduleWithFixedDelay({runCatching{
             CoreBridge.initialize(this)
             CoreBridge.request("app.foreground")
+            CoreBridge.request("live.refresh")
             if(CoreBridge.signedIn)CoreBridge.request("library")
         }},0,60,TimeUnit.SECONDS)
     }

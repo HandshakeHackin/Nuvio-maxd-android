@@ -25,6 +25,7 @@
         <activity android:name=".BrowserActivity" android:exported="false" />
         <activity android:name=".AddonsActivity" android:exported="false" />
         <activity android:name=".AccountsActivity" android:exported="false" />
+        <activity android:name=".FeaturesActivity" android:exported="false" />
         <activity android:name=".LiveTvActivity" android:exported="false" />
         <activity android:name=".MediaServersActivity" android:exported="false" />
         <activity android:name=".TorrentsActivity" android:exported="false" />

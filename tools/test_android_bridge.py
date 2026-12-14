@@ -133,7 +133,7 @@ def main():
                 assert request('live.play',{'source':source,'id':channel})['url']==server.origin+'/owned.mp4'
                 assert request('live.recent')[0]['id']==channel
                 request('live.add',{'source':{'type':'xtream','name':'Owned IPTV','url':server.origin,'username':'fixture','password':'owned-password'}})
-                xtream=request('live.sources')[1]['id']
+                xtream=next(row['id'] for row in request('live.sources') if row['type']=='xtream')
                 assert request('iptv.probe',{'source':xtream})['movies'][0]['name']=='Owned movies'
                 catalog=request('iptv.catalog',{'source':xtream,'kind':'movies','category':'1'})
                 entry=catalog['entries'][0];assert entry['name']=='Fixture movie'

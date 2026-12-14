@@ -1,5 +1,7 @@
 package io.github.handshakehackin.nuviomaxd.androidtv
 
+import io.github.handshakehackin.nuviomaxd.androidtv.core.MenuText
+
 import io.github.handshakehackin.nuviomaxd.androidtv.core.objects
 import io.github.handshakehackin.nuviomaxd.androidtv.core.posterRow
 import org.json.JSONObject
@@ -7,8 +9,8 @@ import org.json.JSONObject
 class MediaServersActivity:TvActivity(){
     override fun render(){if(payload.has("server"))browse()else servers()}
     private fun servers(){
-        screen("Plex · Jellyfin · Emby")
-        button("Connect Plex with your phone"){work("plex.start"){value->val code=obj(value)
+        screen(MenuText.get(this,"Plex · Jellyfin · Emby"))
+        button(MenuText.get(this,"Connect Plex with your phone")){work("plex.start"){value->val code=obj(value)
             pair("Plex",code.optString("url"),code.optString("code"),5,code.optInt("expires",600),"plex.poll"){result->
                 val items=result.optJSONArray("servers")?.objects().orEmpty()
                 choose("Plex servers",items.map{it.optString("name")}){index->work("plex.connect",JSONObject().put("server",items[index].optString("id"))){render()}}
@@ -45,7 +47,7 @@ class MediaServersActivity:TvActivity(){
                 }
             }
             val offset=payload.optInt("offset")
-            if(offset+items.size<result.optInt("TotalRecordCount"))button("More titles ›"){go(MediaServersActivity::class.java,JSONObject(payload.toString()).put("offset",offset+items.size))}
+            if(offset+items.size<result.optInt("TotalRecordCount"))button(MenuText.get(this,"More titles ›")){go(MediaServersActivity::class.java,JSONObject(payload.toString()).put("offset",offset+items.size))}
         }
     }
 }

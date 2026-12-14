@@ -7,6 +7,7 @@
 #include "experience_preferences.hpp"
 #include "util.h"
 #include "remote_bindings.hpp"
+#include "source_preferences.hpp"
 
 #include <cstdint>
 #include <string>
@@ -45,6 +46,9 @@ struct Progress
 
 struct Prefs : ExperiencePreferences
 {
+    std::string start_page="home"; // chosen independently by each profile
+    std::string age_rating_country="US"; // profile-local; independent of UI language
+    source_policy::Preferences source_preferences;
     std::vector<RemoteBinding> remote_bindings;
     bool onboarding_done = false;
     std::string server_url;
@@ -61,6 +65,7 @@ struct Prefs : ExperiencePreferences
     int display_refresh = 60; // 120 Hz is opt-in, applies on restart; SDK retains 60 if unsupported
     bool auto_hdr_fallback = true; // new installs use Auto; legacy preferences keep their HDR choice
     int torrent_cache_gb = 6;
+    int torrent_cache_mount = -1; // -1: internal; 0..7: explicitly selected USB
     bool native_hdr = true; // PQ sources request HDR10; SDR conversion is an explicit setting
     int read_ahead_seconds = 60;
     bool vlc_player = false;

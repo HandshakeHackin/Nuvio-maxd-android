@@ -6,19 +6,19 @@ import org.json.JSONObject
 class AccountsActivity:TvActivity(){
     override fun render(){when(payload.optString("screen")){"services"->services();"trackers"->trackers();else->account()}}
     private fun account(){
-        screen("Account & profiles")
+        screen(MenuText.get(this,"Account & profiles"))
         if(!CoreBridge.signedIn){
             text("Sign in with your phone to load your Nuvio account, profiles, addons and watch progress.")
-            button("Link this Android TV"){work("account.pair"){value->val code=obj(value)
+            button(MenuText.get(this,"Link this Android TV")){work("account.pair"){value->val code=obj(value)
                 pair("Nuvio sign-in",code.optString("url"),code.optString("displayCode"),code.optInt("interval",3),code.optInt("expires",600),
                     "account.poll",JSONObject().put("code",code.optString("code")),"account.cancel"){work("settings"){render()}}
             }}
-            button("Continue as Guest"){finish()};return
+            button(MenuText.get(this,"Continue as Guest")){finish()};return
         }
-        button("Refresh profiles"){render()}
+        button(MenuText.get(this,"Refresh profiles")){render()}
         if(CoreBridge.context.optBoolean("pending"))text("Your login is saved. Reconnect and refresh profiles to verify the account before using its saved settings and services.")
-        button("Create a profile"){form("Create Nuvio profile",listOf("Profile name" to false)){values->work("profiles.create",JSONObject().put("name",values[0])){render()}}}
-        button("Sign out"){confirm("Sign out on this Android TV?"){work("account.logout"){work("settings"){finish()}}}}
+        button(MenuText.get(this,"Create a profile")){form("Create Nuvio profile",listOf("Profile name" to false)){values->work("profiles.create",JSONObject().put("name",values[0])){render()}}}
+        button(MenuText.get(this,"Sign out")){confirm("Sign out on this Android TV?"){work("account.logout"){work("settings"){finish()}}}}
         work("profiles"){value->val result=obj(value);text(result.optString("userEmail"))
             result.optJSONArray("profiles")?.objects()?.forEach{profile->button(profile.optString("name","Profile ${profile.optInt("profile_index")}")){
                 val select:(String)->Unit={pin->work("profiles.select",JSONObject().put("index",profile.optInt("profile_index")).put("pin",pin)){work("settings"){finish()}}}
@@ -27,10 +27,10 @@ class AccountsActivity:TvActivity(){
         }
     }
     private fun services(){
-        screen("Connected services")
-        button("Trakt · SIMKL · MDBList"){go(AccountsActivity::class.java,JSONObject().put("screen","trackers"))}
-        button("Import supported connections from Nuvio Sync"){work("services.import"){render()}}
-        button("Pair TorBox with your phone"){work("services.torbox.start"){value->val code=obj(value)
+        screen(MenuText.get(this,"Connected services"))
+        button(MenuText.get(this,"Trakt · SIMKL · MDBList")){go(AccountsActivity::class.java,JSONObject().put("screen","trackers"))}
+        button(MenuText.get(this,"Import supported connections from Nuvio Sync")){work("services.import"){render()}}
+        button(MenuText.get(this,"Pair TorBox with your phone")){work("services.torbox.start"){value->val code=obj(value)
             pair("TorBox",code.optString("url"),code.optString("code"),code.optInt("interval",5),code.optInt("expires",600),"services.torbox.poll"){render()}
         }}
         work("services"){value->val state=obj(value)
@@ -57,7 +57,7 @@ class AccountsActivity:TvActivity(){
     }
     private fun tracking(action:String,args:JSONObject=JSONObject(),done:(Any?)->Unit){work("tracking",JSONObject().put("action",action).put("arguments",args),done)}
     private fun trackers(){
-        screen("Tracking accounts")
+        screen(MenuText.get(this,"Tracking accounts"))
         if(!CoreBridge.signedIn){text("Sign in and select a Nuvio profile before connecting trackers.");return}
         tracking("status"){value->val state=obj(value)
             listOf("library" to "Library source","progress" to "Watch progress source").forEach{(field,label)->button("$label · ${state.optString(field,"nuvio")}"){

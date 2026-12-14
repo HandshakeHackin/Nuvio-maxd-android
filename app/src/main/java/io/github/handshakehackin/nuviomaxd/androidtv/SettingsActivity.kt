@@ -9,14 +9,17 @@ import org.json.JSONObject
 class SettingsActivity:TvActivity(){
     override fun render(){if(payload.optString("screen")=="about")about()else settings()}
     private fun settings(){
-        screen("Settings")
+        screen(MenuText.get(this,"Settings"))
         val query=payload.optString("query")
-        button("Search settings"){form("Search settings",listOf("Name or category" to false)){values->payload.put("query",values[0]);render()}}
-        button("Remote button mapping"){remoteMapping()}
-        button("Account & services"){go(AccountsActivity::class.java)}
-        button("Connected services & trackers"){go(AccountsActivity::class.java,JSONObject().put("screen","services"))}
-        button("App updates"){startActivity(Intent(this,UpdateActivity::class.java))}
-        button("Subtitle appearance preview"){subtitlePreview()}
+        button(MenuText.get(this,"Search settings")){form("Search settings",listOf("Name or category" to false)){values->payload.put("query",values[0]);render()}}
+        button(MenuText.get(this,"Remote button mapping")){remoteMapping()}
+        button(MenuText.get(this,"Account & services")){go(AccountsActivity::class.java)}
+        button(MenuText.get(this,"Connected services & trackers")){go(AccountsActivity::class.java,JSONObject().put("screen","services"))}
+        button(MenuText.get(this,"Configuration backup & Google Drive")){go(FeaturesActivity::class.java,JSONObject().put("screen","backup"))}
+        button(MenuText.get(this,"TVDB API key / PIN")){form("Your TVDB registration",listOf("API key" to true,"Subscriber PIN (optional)" to true)){v->work("tvdb.save",JSONObject().put("key",v[0]).put("pin",v[1])){message("TVDB registration saved.")}}}
+        button(MenuText.get(this,"Test TVDB connection")){work("tvdb.test"){message("TVDB connected.")}}
+        button(MenuText.get(this,"App updates")){startActivity(Intent(this,UpdateActivity::class.java))}
+        button(MenuText.get(this,"Subtitle appearance preview")){subtitlePreview()}
         work("settings"){
             Preferences.all.filter{query.isBlank()||it.name.contains(query,true)||it.category.contains(query,true)||it.key.contains(query,true)}.forEach{preference->
                 button("${preference.category} · ${preference.name}: ${Preferences.label(preference)}"){
@@ -44,19 +47,19 @@ class SettingsActivity:TvActivity(){
         };dialog.show()
     }
     private fun about(){
-        screen("About Nuvio Max'd")
+        screen(MenuText.get(this,"About Nuvio Max'd"))
         text("Android TV ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}\nUnofficial client · GPL-3.0\nAndroid and PS5 releases are independent.")
-        button("What's new"){message(assets.open("release-notes.txt").bufferedReader().use{it.readText()})}
-        button("Diagnostics"){
+        button(MenuText.get(this,"What's new")){message(assets.open("release-notes.txt").bufferedReader().use{it.readText()})}
+        button(MenuText.get(this,"Diagnostics")){
             val report="Android API ${android.os.Build.VERSION.SDK_INT}\nDevice: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\nVersion: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nPackage: $packageName\nPlayback engine: ${CoreBridge.settings.optString("engine","media3")}\n\nCodec and display details are available during playback.\nNo passwords, account tokens, authorization headers or stream links are included."
             val fullReport=report+"\n\nRecent playback events:\n"+Diagnostics.report()
             choose("Diagnostics",listOf("View report","Share report")){index->if(index==0)message(fullReport)else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,fullReport)},"Share diagnostics"))}
         }
-        button("Open-source licenses"){
-            val names=listOf("GPL-3.0.txt","Apache-2.0.txt","Provider-runtime.txt","Native-dependencies.txt","LGPL-2.1.txt")
-            choose("Licenses",listOf("Max'd GPL-3.0","Apache-2.0","JavaScript provider dependencies","Native service dependencies","VLC LGPL-2.1")){index->message(assets.open("licenses/${names[index]}").bufferedReader().use{it.readText()})}
+        button(MenuText.get(this,"Open-source licenses")){
+            val names=listOf("GPL-3.0.txt","Apache-2.0.txt","Provider-runtime.txt","Native-dependencies.txt","LGPL-2.1.txt","Standalone-providers.txt")
+            choose("Licenses",listOf("Max'd GPL-3.0","Apache-2.0","JavaScript provider dependencies","Native service dependencies","VLC LGPL-2.1","Standalone providers GPL-3.0")){index->message(assets.open("licenses/${names[index]}").bufferedReader().use{it.readText()})}
         }
-        button("Support Max'd · Ko-fi"){
+        button(MenuText.get(this,"Support Max'd · Ko-fi")){
             qr("Optional support · Ko-fi","https://ko-fi.com/handshakehackin")
         }
         text("Android playback uses Media3 or VLC. PS5 console lights, PS5 decoder/EVO and the console installer are hardware-specific; Android uses its display, audio and APK installation APIs.")

@@ -1,7 +1,11 @@
-Nuvio Max'd Android TV 0.2.0 development
+Android TV 0.3.0 development — PS5 source 1.0.1.4 experimental
 
-The Android TV app now incorporates the portable PS5 service core: Nuvio pairing/profiles, addon and JavaScript provider protocols, catalogs/streams, library and progress synchronization, tracking accounts, debrid services, Live TV/EPG, IPTV catalogs, media servers and the torrent/Web Drop engine.
+Optional free live TV with country selection and consent; combined channels and guide; channel refresh, rename/hide, remembered groups and backup selection; Stalker/Ministra portals and private M3U import.
 
-Playback and controls use Android Media3 / VLC and Android display/audio APIs. Android APKs, version codes and update feeds remain independent of PS5 releases.
+Cloud library membership and reviewed season/show watched actions; cast/crew and credits; 32-country age-rating display; TVDB alternate episode ordering using your API key.
 
-This development build requires Android TV hardware testing. Service availability, addon/provider compatibility, codec/HDR/audio support and native APIs remain device-dependent. Consult the feature parity and testing documents for the current verified coverage.
+Encrypted profile configuration export/restore and optional manual Google Drive synchronization with conflict review. Twelve-character passphrases are required. Sessions and watch history are excluded.
+
+Sports Hub, menu languages, keyboard hints, search suggestions, start page and Thai addon subtitles. New Android-only messages may use English fallback.
+
+Android updates stay independent of PS5. This development APK requires Android 8.0 or newer; physical TV and live account/provider acceptance remain necessary.

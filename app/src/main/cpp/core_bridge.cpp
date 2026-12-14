@@ -15,6 +15,20 @@
 #include "stream_result_cache.hpp"
 #include "series_updates.hpp"
 #include "torrent/engine.h"
+#include "free_tv.h"
+#include "unified_tv.h"
+#include "stalker.h"
+#include "live_channel_prefs.hpp"
+#include "live_refresh.hpp"
+#include "people.h"
+#include "tvdb.h"
+#include "config_backup.h"
+#include "config_drive.h"
+#include "title_actions.hpp"
+#include "search_suggestions.hpp"
+#include "sports_hub.hpp"
+#include "i18n.hpp"
+#include <openssl/evp.h>
 #include <algorithm>
 #include <future>
 #include <filesystem>
@@ -30,7 +44,7 @@ std::mutex requests;
 uint64_t response_sequence=0;
 std::atomic<bool> cancelled{false};
 std::atomic<uint64_t> profile_revision{0};
-std::string data_dir, assets_dir;
+std::string data_dir, assets_dir, removable_cache;
 std::vector<Addon> addons;
 std::string addon_profile;
 sx::StreamResultCache source_cache;
@@ -41,6 +55,8 @@ std::map<std::string,std::shared_ptr<const std::string>> guide_documents;
 std::map<std::string,double> guide_times;
 std::shared_ptr<debrid::PreparedLinks> prepared;
 bool backgrounded=false;
+bool playing=false;
+sx::live_refresh::Timer channel_refresh;
 plex::Pair plex_pair;
 std::vector<plex::Server> plex_servers;
 debrid::DeviceCode torbox_pair;
@@ -61,12 +77,13 @@ std::string profile_storage() {
 std::string profile_dir() {
     auto path=profile_storage();
     if(path.empty()) path=data_dir+"/guest";
-    require(make_dirs(path),"Profile storage is unavailable.");
+    require(make_dirs(path),"Profile storage is unavailable.");std::string recovery_error;require(config_backup::recover(path,recovery_error),recovery_error);
     return path;
 }
 json state() {
     json result; load_json(profile_dir()+"/android-state.json",result);
     if(!result.is_object()) result=json::object();
+    json configuration;if(load_json(profile_dir()+"/android-configuration.json",configuration)&&configuration.is_object())for(auto k:{"settings","addons","providerPreferences","liveSources","live","favoriteChannels"})if(configuration.contains(k))result[k]=configuration[k];
     for(auto name:{"addons","liveSources","servers","library","savedTitles","recentTorrents","recentChannels","favoriteChannels"})
         if(!jobj(result,name).is_array()) result[name]=json::array();
     if(!jobj(result,"settings").is_object()) result["settings"]=json::object();
@@ -75,21 +92,29 @@ json state() {
 }
 void persist(const json& value) {
     require(!scoped_operation||(operation_context==nuvio_profile_key()&&operation_path==profile_storage()),"The active account or profile changed. Reload this screen.");
+    json configuration=json::object();for(auto k:{"settings","addons","providerPreferences","liveSources","live","favoriteChannels"})if(value.contains(k))configuration[k]=value[k];
+    require(save_json(profile_dir()+"/android-configuration.json",configuration),"Could not save profile configuration.");
     require(save_json(profile_dir()+"/android-state.json",value),"Could not save profile settings.");
 }
 std::string identity(const std::string& text) { return std::to_string(fnv1a(text)); }
+void configure_cache(const json& settings){
+ const bool external=jstr(settings,"torrentStorage","internal")=="removable";
+ bt::CacheFactory factory;
+ if(external){const auto path=removable_cache.empty()?std::string():removable_cache+"/"+std::to_string(fnv1a(profile_dir()));factory=[path](int,int64_t,std::string& error)->std::unique_ptr<bt::CacheFile>{if(path.empty()||!make_dirs(path)){error="Removable cache unavailable; using bounded RAM.";return {};}auto file=fopen((path+"/torrent-cache.bin").c_str(),"w+b");if(!file){error="Removable cache unavailable; using bounded RAM.";return {};}return std::make_unique<bt::LocalCacheFile>(file);};}
+ require(bt::Engine::get().set_cache_storage(external?0:-1,std::move(factory)),"Stop torrent playback before changing its cache storage.");
+}
 void changed_profile() {
     active_context=nuvio_profile_key();
     active_path=profile_storage();
-    ++profile_revision;
+    ++profile_revision;channel_refresh.reset();bt::Engine::get().shutdown();
     plex_pair={};plex_servers.clear();torbox_pair={};
     addons.clear(); addon_profile.clear(); source_cache.clear(); channel_cache.clear(); channel_times.clear();
     series_updates.clear();
     library_cache=json::array(); providers::clear_script_cache(); bt::Engine::get().stop_web_drop();
     guide_documents.clear();guide_times.clear();
     if(prepared) prepared->shutdown(); prepared=std::make_shared<debrid::PreparedLinks>();
-    const auto settings=jobj(state(),"settings");
-    bt::Engine::get().configure(profile_dir()+"/torrent-cache",int64_t(jnum(settings,"torrentCacheGiB",1))*1024*1024*1024);
+    const auto settings=jobj(state(),"settings");sx::i18n::set_language(jstr(settings,"menuLanguage","en"));
+    bt::Engine::get().configure(profile_dir()+"/torrent-cache",int64_t(jnum(settings,"torrentCacheGiB",1))*1024*1024*1024);configure_cache(settings);
     bt::Engine::get().set_enabled(jbool(settings,"torrents",false));
 }
 json context() { return {{"saved",nuvio_account_saved()},{"pending",nuvio_account_saved()&&nuvio_account_user_id().empty()},{"profileKey",nuvio_profile_key()},{"profilePath",profile_dir()}}; }
@@ -194,18 +219,29 @@ json library(bool sync) {
     library_cache=local["library"];
     return library_cache;
 }
+json live_state() {auto local=state();auto live=jobj(local,"live");if(!live.is_object())live=json::object();live["sources"]=local["liveSources"];free_tv::normalise(live);live_channel_prefs::normalise(live);return live;}
 json source(const std::string& id) {
-    const auto local=state();
-    for(const auto& item:local["liveSources"]) if(jstr(item,"id")==id) return item;
+    if(id==unified_tv::source_id)return {{"id",id},{"name","All live TV"},{"type","unified"}};
+    for(const auto& item:free_tv::sources(live_state()))if(jstr(item,"id")==id)return item;
     throw Failure("This live TV source is no longer available.");
+}
+live_tv::Result fetch_channels(const json& value) {
+    const auto type=jstr(value,"type");
+    if(type=="free-tv")return free_tv::fetch(free_tv::selected_countries(value),&cancelled);
+    if(type=="stalker")return stalker::channels(stalker::source(value),&cancelled);
+    if(type=="usb"){std::string body;live_tv::Result result;if(!config_backup::read(profile_dir()+"/usb-playlist-"+jstr(value,"id")+".m3u",body,16u<<20)){result.error="Imported playlist is unavailable.";return result;}return live_tv::parse(body,"");}
+    return type=="xtream"?live_tv::fetch_xtream(jstr(value,"url"),jstr(value,"username"),jstr(value,"password"),&cancelled):live_tv::fetch(jstr(value,"url"),&cancelled);
 }
 live_tv::Result& channels(const std::string& id,bool refresh=false) {
     const auto value=source(id);auto found=channel_cache.find(id);
-    if(found!=channel_cache.end() && !refresh && now_seconds()-channel_times[id]<300) return found->second;
-    auto result=jstr(value,"type")=="xtream"
-        ?live_tv::fetch_xtream(jstr(value,"url"),jstr(value,"username"),jstr(value,"password"),&cancelled)
-        :live_tv::fetch(jstr(value,"url"),&cancelled);
-    if(!result.error.empty() && result.channels.empty()) throw Failure(iptv::failure_message(result.error,0,false));
+    if(found!=channel_cache.end()&&!refresh)return found->second;
+    live_tv::Result result;
+    if(id==unified_tv::source_id){auto combined=unified_tv::fetch(live_state(),&cancelled,[&](const json& row,const std::atomic<bool>*){const auto origin=jstr(row,"id");auto item=channel_cache.find(origin);if(!refresh&&item!=channel_cache.end())return item->second;auto fresh=fetch_channels(row);if(fresh.error.empty()&&!fresh.channels.empty()){channel_cache[origin]=fresh;channel_times[origin]=now_seconds();}else if(item!=channel_cache.end())return item->second;return fresh;});result=std::move(combined.playlist);}
+    else result=fetch_channels(value);
+    const bool failed=!result.error.empty()||result.channels.empty();
+    channel_refresh.configure(sx::live_refresh::hours(live_state()),now_seconds());channel_refresh.finished(now_seconds(),failed?sx::live_refresh::Outcome::failure:sx::live_refresh::Outcome::success);
+    if(failed&&found!=channel_cache.end())return found->second;
+    require(!result.channels.empty(),result.error.empty()?"This source returned no channels.":iptv::failure_message(result.error,0,false));
     channel_times[id]=now_seconds();return channel_cache.insert_or_assign(id,std::move(result)).first->second;
 }
 iptv::Account iptv_account(const std::string& id) {
@@ -215,9 +251,9 @@ iptv::Account iptv_account(const std::string& id) {
 }
 iptv::Kind iptv_kind(const std::string& value) { return value=="series"?iptv::Kind::series:value=="episodes"?iptv::Kind::episodes:iptv::Kind::movies; }
 json entry_json(const iptv::Entry& entry) { return {{"id",entry.id},{"name",entry.name},{"category",entry.category},{"poster",entry.poster},
-    {"extension",entry.extension},{"year",entry.year},{"season",entry.season},{"episode",entry.episode}}; }
+    {"extension",entry.extension},{"year",entry.year},{"command",entry.command},{"season",entry.season},{"episode",entry.episode}}; }
 iptv::Entry iptv_entry(const json& value) {
-    return {jstr(value,"id"),jstr(value,"name"),jstr(value,"category"),jstr(value,"poster"),jstr(value,"extension"),jstr(value,"year"),int(jnum(value,"season")),int(jnum(value,"episode"))};
+    return {jstr(value,"id"),jstr(value,"name"),jstr(value,"category"),jstr(value,"poster"),jstr(value,"extension"),jstr(value,"year"),int(jnum(value,"season")),int(jnum(value,"episode")),jstr(value,"command")};
 }
 media_server::Connection connection(const std::string& id) {
     const auto local=state();
@@ -271,14 +307,15 @@ json timing_segments(const json& args) {
         {"kind",segment.kind==Kind::intro?"Intro":segment.kind==Kind::recap?"Recap":segment.kind==Kind::credits?"Credits":"Post-credits"},
         {"start",segment.start},{"end",segment.end}});return rows;
 }
+#include "feature_support.inc"
 json dispatch(const std::string& command,const json& args) {
     if(command=="init") {
-        data_dir=jstr(args,"dataDir");assets_dir=jstr(args,"assetsDir");
+        data_dir=jstr(args,"dataDir");assets_dir=jstr(args,"assetsDir");removable_cache=jstr(args,"removableCache");
         require(!data_dir.empty() && !assets_dir.empty(),"Application storage is unavailable.");umask(0077);make_dirs(data_dir);
         http_init(jstr(args,"caBundle"));
         require(nuvio_account_init(assets_dir+"/account-config.json",data_dir),"Nuvio account configuration is missing.");
         require(providers::initialize(assets_dir+"/provider-runtime.js"),"The JavaScript provider runtime is missing.");
-        providers::configure(assets_dir+"/provider-applications.json");changed_profile();return context();
+        providers::configure(assets_dir+"/provider-applications.json");changed_profile();sx::i18n::set_language(jstr(jobj(state(),"settings"),"menuLanguage","en"));return context();
     }
     require(!data_dir.empty(),"The app is still starting.");
     if(command=="status") return context();
@@ -301,11 +338,12 @@ json dispatch(const std::string& command,const json& args) {
     if(command=="profiles.select") {const auto value=api(api_profile_select(key,int(jnum(args,"index")),jstr(args,"pin")));changed_profile();return value;}
     if(command=="profiles.create") return api(api_profile_create(key,jstr(args,"name")));
     if(command=="settings") return state()["settings"];
+    #include "feature_commands.inc"
     if(command=="resume.get") return jobj(jobj(state(),"resume"),jstr(args,"id").c_str());
     if(command=="resume.put") {auto local=state();if(!jobj(local,"resume").is_object())local["resume"]=json::object();local["resume"][jstr(args,"id")]=jobj(args,"state");persist(local);return {};}
     if(command=="settings.save") {
         auto local=state();require(jobj(args,"settings").is_object(),"Invalid settings.");
-        local["settings"].merge_patch(args["settings"]);persist(local);
+        local["settings"].merge_patch(args["settings"]);if(jobj(args,"settings").contains("torrentStorage"))configure_cache(local["settings"]);persist(local);sx::i18n::set_language(jstr(local["settings"],"menuLanguage","en"));
         bt::Engine::get().set_enabled(jbool(local["settings"],"torrents"));
         bt::Engine::get().set_cache_bytes(int64_t(std::clamp(jnum(local["settings"],"torrentCacheGiB",1),1.0,6.0))*1024*1024*1024);
         return local["settings"];
@@ -362,7 +400,7 @@ json dispatch(const std::string& command,const json& args) {
         }
         return rows;
     }
-    if(command=="detail") {json raw;metadata(jstr(args,"type"),jstr(args,"id"),&raw);return raw;}
+    if(command=="detail") {json raw;auto meta=metadata(jstr(args,"type"),jstr(args,"id"),&raw);apply_tvdb(meta,raw);return raw;}
     if(command=="series.badges") {
         auto rows=library(false);const auto watched=nuvio_account_saved()?api(api_watched_get(key)):jobj(state(),"watched");std::set<std::string> completed;
         if(jobj(watched,"entries").is_array())for(const auto& entry:watched["entries"]){const auto id=jstr(entry,"content_id");completed.insert(id+(jobj(entry,"season").is_number()?":"+std::to_string(int(jnum(entry,"season")))+":"+std::to_string(int(jnum(entry,"episode"))):""));}
@@ -375,7 +413,7 @@ json dispatch(const std::string& command,const json& args) {
         }return badges;
     }
     if(command=="streams") {
-        ensure_addons();const auto type=jstr(args,"type"),id=jstr(args,"videoId",jstr(args,"id"));
+        ensure_addons();const auto type=jstr(args,"type");const auto canonical=jstr(args,"videoId",jstr(args,"id"));const auto id=stream_video_id(parse_meta(jobj(args,"meta")),canonical);
         Meta meta=jobj(args,"meta").is_object()?parse_meta(args["meta"]):metadata(type,jstr(args,"id"));
         const auto cache_key=key+":"+type+":"+id;
         if(!jbool(args,"refresh")) {
@@ -507,11 +545,12 @@ json dispatch(const std::string& command,const json& args) {
         std::vector<::Stream> streams;if(jobj(args,"streams").is_array())for(const auto& item:args["streams"])streams.push_back(stream_value(item));
         return {{"index",sx::episode_playback::select_stream(streams,stream_value(jobj(args,"previous")))}};
     }
-    if(command=="live.sources") {const auto local=state();auto rows=json::array();for(const auto& item:local["liveSources"])rows.push_back(public_source(item));return rows;}
+    if(command=="live.sources") {auto rows=json::array({public_source(source(unified_tv::source_id))});for(const auto& item:free_tv::sources(live_state()))rows.push_back(public_source(item));return rows;}
     if(command=="live.add") {
         auto value=jobj(args,"source");require(value.is_object(),"Enter live TV source details.");
-        require(jstr(value,"type")=="m3u"||jstr(value,"type")=="xtream","Choose M3U or Xtream Codes.");
+        require(jstr(value,"type")=="m3u"||jstr(value,"type")=="xtream"||jstr(value,"type")=="stalker","Choose M3U, Xtream Codes or Stalker.");
         require(live_tv::http_url(jstr(value,"url")),"Enter an HTTP or HTTPS provider address.");
+        if(jstr(value,"type")=="stalker")require(stalker::valid(stalker::source(value)),"Enter a valid portal address and MAC.");
         value["id"]=identity(value.dump());if(jstr(value,"name").empty())value["name"]="Live TV source";
         auto local=state();require(local["liveSources"].size()<16,"Remove a source before adding another.");local["liveSources"].push_back(value);persist(local);return public_source(value);
     }
@@ -519,27 +558,31 @@ json dispatch(const std::string& command,const json& args) {
         auto local=state();auto& list=local["liveSources"];const auto id=jstr(args,"source");
         if(command=="live.remove") {erase_rows(list,[&](const auto& row){return jstr(row,"id")==id;});iptv::remove_cache(profile_dir()+"/iptv",id);}
         else for(auto& item:list)if(jstr(item,"id")==id){if(args.contains("url")){const auto url=jstr(args,"url");require(url.empty()||live_tv::http_url(url),"Enter an HTTP or HTTPS guide URL.");item["guideUrl"]=url;}item["guideEnabled"]=jbool(args,"enabled",true);}
-        channel_cache.erase(id);guide_documents.erase(id);guide_times.erase(id);persist(local);return {};
+        channel_cache.erase(id);channel_cache.erase(unified_tv::source_id);guide_documents.erase(id);guide_times.erase(id);persist(local);return {};
     }
     if(command=="live.channels") {
         const auto source_id=jstr(args,"source");auto& result=channels(source_id,jbool(args,"refresh"));
-        const auto group=jstr(args,"group"),query=lower(jstr(args,"query"));
+        auto live=live_state();const auto group=args.contains("group")?jstr(args,"group"):live_channel_prefs::last_group(live,source_id);const auto query=lower(jstr(args,"query"));
+        live_channel_prefs::remember_group(live,source_id,group);auto saved=state();saved["live"]=live;persist(saved);
         const auto local=state();std::set<std::string> favorites;for(const auto& id:local["favoriteChannels"])if(id.is_string())favorites.insert(id.get<std::string>());
         auto groups=std::set<std::string>();auto rows=json::array();size_t count=0;const auto offset=size_t(std::max(0.0,jnum(args,"offset")));
         for(const auto& channel:result.channels) {
             groups.insert(channel.group);for(const auto& name:channel.groups)groups.insert(name);
-            const auto favorite_key=source_id+":"+channel.id;
+            const auto origin=unified_tv::owner(channel,source_id);const auto favorite_key=origin+":"+channel.id;const auto name=live_channel_prefs::name(live,source_id,channel);
+            if(live_channel_prefs::hidden(live,source_id,channel)&&!jbool(args,"showHidden"))continue;
             if(!group.empty() && group!="Favorites" && !channel.in_group(group))continue;
             if(group=="Favorites"&&!favorites.count(favorite_key))continue;
-            if(!query.empty()&&lower(channel.name).find(query)==std::string::npos)continue;
+            if(!query.empty()&&lower(name).find(query)==std::string::npos)continue;
             if(count++<offset||rows.size()>=250)continue;
-            rows.push_back({{"id",channel.id},{"name",channel.name},{"group",channel.group},{"logo",channel.logo},{"favorite",favorites.count(favorite_key)>0}});
+            rows.push_back({{"id",channel.id},{"source",origin},{"editKey",live_channel_prefs::key(source_id,channel)},{"name",name},{"hidden",live_channel_prefs::hidden(live,source_id,channel)},{"group",channel.group},{"logo",channel.logo},{"favorite",favorites.count(favorite_key)>0}});
         }
-        return {{"channels",rows},{"groups",groups},{"total",count}};
+        return {{"channels",rows},{"groups",groups},{"total",count},{"group",group}};
     }
     if(command=="live.play" || command=="live.favorite") {
-        const auto source_id=jstr(args,"source"),id=jstr(args,"id");
-        auto& result=channels(source_id);auto found=std::find_if(result.channels.begin(),result.channels.end(),[&](const auto& channel){return channel.id==id;});require(found!=result.channels.end(),"This channel is no longer available.");
+        const auto view=jstr(args,"source"),id=jstr(args,"id");
+        auto& result=channels(view);auto found=std::find_if(result.channels.begin(),result.channels.end(),[&](const auto& channel){return channel.id==id;});require(found!=result.channels.end(),"This channel is no longer available.");
+        require(std::count_if(result.channels.begin(),result.channels.end(),[&](const auto& channel){return channel.id==id;})==1,"Select this channel from its original source.");
+        const auto source_id=unified_tv::owner(*found,view);
         auto local=state();const auto favorite_key=source_id+":"+id;
         if(command=="live.favorite") {
             auto& favorites=local["favoriteChannels"];auto old=std::find(favorites.begin(),favorites.end(),favorite_key);
@@ -547,7 +590,8 @@ json dispatch(const std::string& command,const json& args) {
         }
         auto& recent=local["recentChannels"];erase_rows(recent,[&](const auto& value){return jstr(value,"source")==source_id&&jstr(value,"id")==id;});
         recent.insert(recent.begin(),json{{"source",source_id},{"id",id},{"name",found->name}});if(recent.size()>50)recent.erase(recent.begin()+50,recent.end());persist(local);
-        return {{"url",found->url},{"request_headers",found->headers},{"name",found->name},{"id",id},{"type","tv"},{"source",source_id},{"epgId",found->epg_id}};
+        std::string play_url=found->url;auto play_headers=found->headers;const auto provider=source(source_id);if(jstr(provider,"type")=="stalker"){auto link=stalker::resolve(stalker::source(provider),play_url.starts_with(stalker::marker)?play_url.substr(std::string(stalker::marker).size()):play_url,false,0,&cancelled);require(link.error.empty(),link.error);play_url=link.url;play_headers=link.headers;}
+        return {{"url",play_url},{"request_headers",play_headers},{"name",found->name},{"id",id},{"type","tv"},{"source",source_id},{"epgId",found->epg_id}};
     }
     if(command=="live.recent")return state()["recentChannels"];
     if(command=="live.guide") {
@@ -556,7 +600,9 @@ json dispatch(const std::string& command,const json& args) {
         auto found=std::find_if(snapshot.channels.begin(),snapshot.channels.end(),[&](const auto& channel){return channel.id==id;});require(found!=snapshot.channels.end(),"This channel is unavailable.");
         auto url=jstr(value,"guideUrl",snapshot.guide_url);live_guide::Result guide;
         const auto now=now_epoch_ms()/1000;
-        if(!url.empty()) {
+        if(jstr(value,"type")=="free-tv")guide=free_tv::guide(found->guide_country.empty()?free_tv::country(value):found->guide_country,found->epg_id.empty()?id:found->epg_id,now,&cancelled);
+        else if(jstr(value,"type")=="stalker")guide=stalker::guide(stalker::source(value),id,now,&cancelled);
+        else if(!url.empty()) {
             const std::set<std::string> wanted{found->epg_id.empty()?id:found->epg_id};
             if(guide_documents.count(source_id)&&now_seconds()-guide_times[source_id]<300)guide=live_guide::parse_xmltv(*guide_documents[source_id],wanted,now,&cancelled);
             else {guide=live_guide::fetch_xmltv(url,wanted,now,&cancelled);if(guide.document){guide_documents[source_id]=guide.document;guide_times[source_id]=now_seconds();}}
@@ -566,7 +612,7 @@ json dispatch(const std::string& command,const json& args) {
         require(guide.error.empty(),guide.error);auto rows=json::array();for(const auto& [channel,listing]:guide.channels)for(const auto& program:listing)rows.push_back({{"title",program.title},{"start",program.start},{"end",program.end}});return rows;
     }
     if(command=="iptv.probe") {
-        auto local=state();const auto account=iptv_account(jstr(args,"source"));auto result=iptv::probe(account,&cancelled);
+        auto local=state();const auto account=iptv_account(jstr(args,"source"));auto provider=source(account.id);auto result=jstr(provider,"type")=="stalker"?stalker::probe(stalker::source(provider),&cancelled):iptv::probe(account,&cancelled);
         if(!jobj(local,"iptvCapabilities").is_object())local["iptvCapabilities"]=json::object();
         iptv::apply_capabilities(local["iptvCapabilities"],account.id,result);persist(local);
         const bool cached=!result.movies_ok&&!result.series_ok;
@@ -582,7 +628,7 @@ json dispatch(const std::string& command,const json& args) {
     }
     if(command=="iptv.catalog") {
         const auto account=iptv_account(jstr(args,"source"));const auto kind=iptv_kind(jstr(args,"kind"));const auto category=jstr(args,"category");
-        auto catalog=iptv::fetch(account,kind,category,&cancelled);bool cached=false;
+        auto provider=source(account.id);auto catalog=jstr(provider,"type")=="stalker"?stalker::catalog(stalker::source(provider),kind,category,&cancelled):iptv::fetch(account,kind,category,&cancelled);bool cached=false;
         if(catalog.error.empty())iptv::save_cache(profile_dir()+"/iptv",account.id,kind,category,catalog,&cancelled);
         else {const auto error=catalog.error;cached=iptv::load_cache(profile_dir()+"/iptv",account.id,kind,category,catalog,&cancelled);require(cached,error);}
         const auto query=iptv::search_key(jstr(args,"query")),letter=jstr(args,"letter");const auto offset=size_t(std::max(0.0,jnum(args,"offset")));
@@ -595,8 +641,8 @@ json dispatch(const std::string& command,const json& args) {
     }
     if(command=="iptv.play") {
         const auto account=iptv_account(jstr(args,"source"));const auto entry=iptv_entry(jobj(args,"entry"));const auto kind=iptv_kind(jstr(args,"kind"));
-        const auto url=iptv::playback_url(account,kind,entry);require(!url.empty(),"This IPTV entry is not playable.");
-        return {{"url",url},{"name",entry.name},{"id",iptv::identity(account.id,kind,entry.id)},{"type",kind==iptv::Kind::movies?"iptv-movie":"iptv-series"},{"season",entry.season},{"episode",entry.episode}};
+        auto url=iptv::playback_url(account,kind,entry);std::vector<std::string> headers;const auto provider=source(account.id);if(jstr(provider,"type")=="stalker"){auto link=stalker::resolve(stalker::source(provider),entry.command,true,entry.episode,&cancelled);require(link.error.empty(),link.error);url=link.url;headers=link.headers;}require(!url.empty(),"This IPTV entry is not playable.");
+        return {{"url",url},{"request_headers",headers},{"name",entry.name},{"id",iptv::identity(account.id,kind,entry.id)},{"type",kind==iptv::Kind::movies?"iptv-movie":"iptv-series"},{"season",entry.season},{"episode",entry.episode}};
     }
     if(command=="servers")return server_list();
     if(command=="servers.add") {

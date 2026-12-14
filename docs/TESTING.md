@@ -42,3 +42,9 @@ Before a stable release, record device model, Android version and app build, the
 - On two APKs signed with the same **Android release key**, exercise update check/download/checksum/signature/version/size rejection, unknown-source permission, installer confirmation and retained data. Confirm PS5 release/feed changes cannot trigger an Android update. Debug packages intentionally cannot use the stable channel.
 
 Use [feature coverage](FEATURE_PARITY.md) to record limits alongside results. No stable Android release is published while the stable feed has `latest: null`.
+
+## 0.3.0 additions
+
+Run `python3 tools/verify_upstream.py` before builds. The shared runner also covers feature20 crypto/Drive/portal/TVDB policy, combined TV, people and age ratings. Run `python3 tools/test_android_features.py` after the host CLI is built for actual dispatcher coverage of consent, combined origins, custom channels, bulk history and encrypted restore preserving progress. The Android JVM suite includes Thai/Unicode subtitle encoding cases. Local HTTP/HTTPS fixtures require loopback networking permission in restricted execution environments.
+
+Menu translations cover the imported application corpus and Android navigation; additional Android messages have English fallback. Android supplies the input method and font fallback. Test on physical Android TV for HDR/audio/remote behavior; live provider, tracker and Google OAuth acceptance cannot be inferred from fixture results.

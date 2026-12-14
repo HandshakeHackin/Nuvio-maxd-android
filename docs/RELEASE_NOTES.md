@@ -1,3 +1,15 @@
+# Android TV 0.3.0 development
+
+Based on PS5 Max’d `v1.0.1.4-native-experimental` (`72dd90e1cb67a442c0d5d41a32ae80a923e1f425`). Android version code 3 and its APK/update channel remain independent of PS5.
+
+Adds country-selected free TV with consent, combined channels and guide, channel refresh/customization/backups, Stalker/Ministra, private playlist import, cloud library membership, reviewed bulk watched actions, people and age ratings, TVDB ordering, encrypted configuration backup, manual Drive synchronization, Sports Hub, language/start-page/search preferences, Thai addon subtitles, and removable app-storage torrent caching.
+
+Drive configuration files have an Android-specific namespace. Restores retain watch progress and account sessions. Pending logins and foreign-profile backups cannot restore another profile’s settings.
+
+This is a development APK. It uses a development certificate; Android may require removing an older development installation if its signing key differs. Stable in-place updates require a persistent release signing key. Physical TV, live account/provider/OAuth and receiver/display acceptance are still required. New Android-only messages can fall back to English.
+
+---
+
 # Android TV 0.2.0 development port
 
 - Import the PS5 1.0.0.11 portable service core with Android NDK/JNI bindings.

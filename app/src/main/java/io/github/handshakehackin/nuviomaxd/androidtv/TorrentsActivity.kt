@@ -9,23 +9,25 @@ import java.util.UUID
 class TorrentsActivity:TvActivity(){
     override fun render(){if(payload.has("input"))files()else torrents()}
     private fun torrents(){
-        screen("Torrents & Web Drop")
+        screen(MenuText.get(this,"Torrents & Web Drop"))
         if(!CoreBridge.settings.optBoolean("torrents")){
             text("Peer-to-peer torrents are off. Enabling them lets this TV connect directly to torrent peers.")
-            button("Enable peer-to-peer torrents"){work("settings.save",JSONObject().put("settings",JSONObject().put("torrents",true))){render()}};return
+            button(MenuText.get(this,"Enable peer-to-peer torrents")){work("settings.save",JSONObject().put("settings",JSONObject().put("torrents",true))){render()}};return
         }
-        button("Open magnet / info hash / .torrent URL"){form("Open torrent",listOf("Magnet, info hash or torrent URL" to false)){values->go(TorrentsActivity::class.java,JSONObject().put("input",values[0]))}}
-        button("Choose a .torrent file from storage"){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/x-bittorrent","application/octet-stream"))},42)}
-        button("Web Drop · Send from phone / PC"){work("torrents.web.start"){value->
+        button(MenuText.get(this,"Open magnet / info hash / .torrent URL")){form("Open torrent",listOf("Magnet, info hash or torrent URL" to false)){values->go(TorrentsActivity::class.java,JSONObject().put("input",values[0]))}}
+        button(MenuText.get(this,"Choose a .torrent file from storage")){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{type="*/*";addCategory(Intent.CATEGORY_OPENABLE);putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/x-bittorrent","application/octet-stream"))},42)}
+        button(MenuText.get(this,"Web Drop · Send from phone / PC")){work("torrents.web.start"){value->
             pair("Web Drop · trusted Wi-Fi only",obj(value).optString("url"),"Confirm the received torrent on this TV before it starts.",2,600,"torrents.web.poll",cancelCommand="torrents.web.stop"){submission->
                 confirm("Open ${submission.optString("name","the received torrent") }?"){go(TorrentsActivity::class.java,JSONObject().put("input",submission.optString("input")))}
             }
         }}
-        button("Torrent cache & preferences"){go(SettingsActivity::class.java,JSONObject().put("query","torrent"))}
+        button("Torrent cache status"){work("torrents.cache"){value->val result=obj(value);message("Stored: ${result.optLong("bytes")/1024/1024} MiB\nRemovable storage available: ${result.optBoolean("removableAvailable")}\n${result.optString("notice")}")}}
+        button("Clear torrent cache"){confirm("Clear the torrent cache? Stop torrent playback first."){work("torrents.cache.clear"){message("Torrent cache cleared.")}}}
+        button(MenuText.get(this,"Torrent cache & preferences")){go(SettingsActivity::class.java,JSONObject().put("query","torrent"))}
         work("torrents.recent"){value->arr(value).objects().forEach{item->button(item.optString("name",item.optString("hash"))){go(TorrentsActivity::class.java,JSONObject().put("input",item.optString("input",item.optString("hash"))))}}}
     }
     private fun files(){
-        screen("Torrent files")
+        screen(MenuText.get(this,"Torrent files"))
         val original=payload.optJSONObject("playback")
         work("torrents.start",JSONObject().put("input",payload.optString("input")).put("sources",original?.optJSONObject("stream")?.optJSONArray("sources")).put("season",original?.optInt("season")?:0).put("episode",original?.optInt("episode")?:0)){value->val result=obj(value)
             if(payload.optBoolean("auto")){

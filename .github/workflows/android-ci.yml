@@ -33,12 +33,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y g++ pkg-config libssl-dev libcurl4-openssl-dev libexpat1-dev zlib1g-dev
       - name: Check shared services and Android dispatcher
         run: |
+          python3 tools/verify_upstream.py
           python3 tools/test_shared_core.py
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" -S app/src/main/cpp -B build/host-core -G Ninja \
             -DCMAKE_MAKE_PROGRAM="$ANDROID_HOME/cmake/3.22.1/bin/ninja" -DCMAKE_BUILD_TYPE=Release
           "$ANDROID_HOME/cmake/3.22.1/bin/cmake" --build build/host-core --parallel 2
           python3 tools/test_android_bridge.py
           python3 tools/test_android_account_boundary.py
+          python3 tools/test_android_features.py
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@v4
         with:

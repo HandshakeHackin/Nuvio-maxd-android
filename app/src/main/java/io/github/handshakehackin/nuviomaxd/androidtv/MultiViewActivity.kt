@@ -1,5 +1,9 @@
 package io.github.handshakehackin.nuviomaxd.androidtv
 
+import org.json.JSONObject
+
+import io.github.handshakehackin.nuviomaxd.androidtv.core.MenuText
+
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
@@ -28,7 +32,7 @@ class MultiViewActivity:Activity(){
     private var audible=0
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)}
     override fun onStart(){
-        super.onStart()
+        super.onStart();CoreBridge.workers.submit{runCatching{CoreBridge.request("playback.active",JSONObject().put("active",true))}}
         val payload=Routes.read(this)
         if(payload.optString("profileKey")!=CoreBridge.profileKey){finish();return}
         val streams=payload.optJSONArray("streams")?.objects().orEmpty().take(4)
@@ -62,5 +66,5 @@ class MultiViewActivity:Activity(){
         KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER->{audible=selected;players.forEachIndexed{i,player->player.volume=if(i==audible)1f else 0f};true}
         else->super.onKeyDown(keyCode,event)
     }
-    override fun onStop(){players.forEach{it.release()};players.clear();window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);super.onStop()}
+    override fun onStop(){CoreBridge.workers.submit{runCatching{CoreBridge.request("playback.active",JSONObject().put("active",false))}};players.forEach{it.release()};players.clear();window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);super.onStop()}
 }

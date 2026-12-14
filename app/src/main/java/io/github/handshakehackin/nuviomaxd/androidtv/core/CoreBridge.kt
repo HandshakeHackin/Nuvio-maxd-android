@@ -27,15 +27,19 @@ object CoreBridge {
         if (initialized) return
         val app = application.applicationContext
         val assetsDirectory = File(app.filesDir, "core").apply { mkdirs() }
-        for (name in app.assets.list("core").orEmpty()) {
-            val destination = File(assetsDirectory, name)
-            val bytes = app.assets.open("core/$name").use { it.readBytes() }
-            if (!destination.exists() || !destination.readBytes().contentEquals(bytes)) {
-                val temporary = File(assetsDirectory, "$name.tmp")
-                temporary.writeBytes(bytes)
-                check(temporary.renameTo(destination)) { "Could not prepare the app resources." }
+        fun copyAssets(relative:String,directory:File){
+            directory.mkdirs()
+            for(name in app.assets.list(relative).orEmpty()){
+                val asset="$relative/$name";val destination=File(directory,name)
+                if(!app.assets.list(asset).isNullOrEmpty()){copyAssets(asset,destination);continue}
+                val bytes=app.assets.open(asset).use{it.readBytes()}
+                if(!destination.exists()||!destination.readBytes().contentEquals(bytes)){
+                    val temporary=File(directory,"$name.tmp");temporary.writeBytes(bytes)
+                    check(temporary.renameTo(destination)){"Could not prepare the app resources."}
+                }
             }
         }
+        copyAssets("core",assetsDirectory)
         // Native HTTPS uses the TV's trust store, including current Android root updates.
         val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(null as KeyStore?) }
         val certificates = trust.trustManagers.filterIsInstance<X509TrustManager>().flatMap { it.acceptedIssuers.toList() }
@@ -48,7 +52,8 @@ object CoreBridge {
             }
         }
         request("init", JSONObject().put("dataDir", File(app.filesDir, "nuvio").absolutePath)
-            .put("assetsDir", assetsDirectory.absolutePath).put("caBundle", caBundle.absolutePath), false)
+            .put("assetsDir", assetsDirectory.absolutePath).put("caBundle", caBundle.absolutePath)
+            .put("removableCache",app.getExternalFilesDirs("torrent-cache").filterNotNull().firstOrNull{android.os.Environment.isExternalStorageRemovable(it)}?.absolutePath?:""), false)
         initialized = true
         refreshSettings()
     }

@@ -49,7 +49,7 @@ abstract class TvActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         payload=Routes.read(this)
-        screen("Nuvio Max'd")
+        screen(MenuText.get(this,"Nuvio Max'd"))
         status.text="Opening your profile…"
         jobs += CoreBridge.workers.submit {
             try { CoreBridge.initialize(applicationContext);CoreBridge.request("app.foreground");main.post { if(!isDestroyed&&!isFinishing){ready=true;renderedProfile=CoreBridge.profileKey;render()} } }
@@ -63,7 +63,8 @@ abstract class TvActivity : Activity() {
     protected fun screen(title: String, back: Boolean=true) {
         generation++
         body=tvScreen(title);status=tvText(body,"")
-        if(back && javaClass!=MainActivity::class.java)button("‹ Back"){finish()}
+        if(CoreBridge.settings.optBoolean("topSearch")&&javaClass!=MainActivity::class.java)button(MenuText.get(this,"Search")){form("Search",listOf("Title" to false)){v->go(BrowserActivity::class.java,JSONObject().put("screen","search").put("query",v[0]))}}
+        if(back && javaClass!=MainActivity::class.java)button(MenuText.get(this,"‹ Back")){finish()}
     }
     protected fun button(label: String, action:()->Unit)=tvButton(body,label){action()}
     protected fun text(value: String)=tvText(body,value)
@@ -94,6 +95,7 @@ abstract class TvActivity : Activity() {
         val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(24),dp(8),dp(24),dp(8))}
         val inputs=fields.map{(label,secret)->EditText(this).apply{
             hint=label;isSingleLine=true
+            imeHintLocales=android.os.LocaleList.forLanguageTags(CoreBridge.settings.optString("searchKeyboardLanguage","en"))
             inputType=InputType.TYPE_CLASS_TEXT or if(secret)InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_NORMAL
             importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO;layout.addView(this)
         }}
@@ -131,7 +133,7 @@ abstract class TvActivity : Activity() {
             layout.addView(ImageView(this).apply{setImageBitmap(bitmap)},LinearLayout.LayoutParams(dp(220),dp(220)))
         }
         val dialog=AlertDialog.Builder(this).setTitle(title).setView(layout).setNegativeButton(android.R.string.cancel,null).create()
-        val token=generation;val deadline=android.os.SystemClock.elapsedRealtime()+expires.coerceIn(1,3600)*1000L;var active=true
+        val token=generation;val deadline=android.os.SystemClock.elapsedRealtime()+expires.coerceIn(1,3600)*1000L;var active=true;var pollSeconds=interval.coerceIn(2,60)
         lateinit var tick:Runnable
         tick=Runnable{
             if(!active||!alive(token))return@Runnable
@@ -139,7 +141,7 @@ abstract class TvActivity : Activity() {
             CoreBridge.workers.submit{
                 try{val result=CoreBridge.objectResult(command,pollingArgs);main.post{
                     if(active&&alive(token)){
-                        if(result.optBoolean("pending"))main.postDelayed(tick,interval.coerceIn(2,60)*1000L)
+                        if(result.optBoolean("pending")){if(result.optBoolean("slow"))pollSeconds=(pollSeconds+5).coerceAtMost(60);main.postDelayed(tick,pollSeconds*1000L)}
                         else{active=false;dialog.dismiss();done(result)}
                     }
                 }}catch(error:Exception){main.post{if(active&&alive(token))label.text=if(error is CoreException)error.message else "Pairing failed. Please try again."}}

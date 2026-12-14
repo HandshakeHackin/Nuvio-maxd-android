@@ -59,3 +59,5 @@ Before the first stable release, test on a real Android TV / Google TV device:
 - Reject APKs with the wrong package, signing key or advertised version, and corrupted/truncated downloads.
 
 JVM tests cover feed isolation, version decisions, URL constraints and artifact integrity. A successful build does not establish TV playback or installation behavior.
+
+Android Google Drive configuration files also use an Android-specific scope hash. Sharing a Google OAuth registration with the PS5 build does not make the two apps overwrite each other’s configuration files.

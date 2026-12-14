@@ -1,5 +1,7 @@
 package io.github.handshakehackin.nuviomaxd.androidtv
 
+import io.github.handshakehackin.nuviomaxd.androidtv.core.MenuText
+
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
